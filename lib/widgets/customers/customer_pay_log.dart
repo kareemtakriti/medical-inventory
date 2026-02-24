@@ -1,0 +1,167 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
+import 'package:medical_inventory/cubit/invoices_cubit.dart';
+import 'package:medical_inventory/database/money_log_contoller.dart';
+import 'package:medical_inventory/models/customer.dart';
+import 'package:medical_inventory/models/money_transaction.dart';
+import 'package:medical_inventory/widgets/purchases/dialogs/purchase_details/custom_table_row.dart';
+import 'package:medical_inventory/widgets/purchases/dialogs/purchase_details/table_container.dart';
+
+class CustomerPayLog extends StatefulWidget {
+  const CustomerPayLog({super.key, required this.data});
+  final Customer data;
+  @override
+  State<CustomerPayLog> createState() => _CustomerPayLogState();
+}
+
+class _CustomerPayLogState extends State<CustomerPayLog> {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 800,
+      margin: EdgeInsets.symmetric(vertical: 20),
+      padding: EdgeInsets.all(20),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(width: 0.5),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 5),
+            decoration: BoxDecoration(
+              color: Color.fromARGB(255, 244, 244, 244),
+              borderRadius: BorderRadius.circular(30),
+            ),
+            child: Row(
+              children: [
+                TableContainer(child: Text("قيمة الدفعة")),
+                TableContainer(child: Text("التاريخ")),
+                TableContainer(child: Text("ملاحظات")),
+                TableContainer(child: Text("المصدر")),
+                TableContainer(child: Text("نوع الدفعة")),
+                TableContainer(flex: 1, child: SizedBox()),
+              ],
+            ),
+          ),
+          SizedBox(height: 20),
+          Expanded(
+            child: BlocBuilder<InvoicesCubit, InvoicesState>(
+              buildWhen: (previous, current) {
+                return current is PaymentChangeState;
+              },
+              builder: (context, state) {
+                return FutureBuilder(
+                  future: MoneyLogContoller().getCustomersMoneyLog(widget.data.id!),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasData) {
+                      if (snapshot.data!.isNotEmpty) {
+                        return SingleChildScrollView(
+                          child: Column(
+                            children: List.generate(snapshot.data!.length, (index) {
+                              return CustomTableRow(
+                                rowItems: [
+                                  Text(snapshot.data![index].amount.toString()),
+                                  Text(DateFormat('d/M/yyyy').format(snapshot.data![index].date)),
+                                  Text(snapshot.data![index].note ?? "-"),
+                                  Text(
+                                    snapshot.data![index].isFromBenfits
+                                        ? "الارباح"
+                                        : "راس المال الكاش",
+                                  ),
+                                  Text(_getTransactionType(snapshot.data![index].transactionType)),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      snapshot.data![index].transactionType == 2
+                                          ? Icon(Icons.arrow_downward, color: Colors.red)
+                                          : Icon(Icons.arrow_upward, color: Colors.green),
+                                      SizedBox(
+                                        child: PopupMenuButton(
+                                          tooltip: 'خيارات',
+                                          iconSize: 15,
+                                          itemBuilder: (context) {
+                                            return _popupMenuList(
+                                              context: context,
+                                              transactionData: snapshot.data![index],
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                                isLastIndex: index == (snapshot.data!.length - 1),
+                              );
+                            }),
+                          ),
+                        );
+                      } else {
+                        return SizedBox(
+                          height: 100,
+                          child: Center(child: Text("لايوجد سجل مدفوعات للعميل")),
+                        );
+                      }
+                    } else {
+                      return Center(child: CircularProgressIndicator());
+                    }
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _getTransactionType(int type) {
+    if (type == 1) {
+      return "دفعة من العميل للمستودع";
+    }
+    if (type == 2) {
+      return "إعادة الدفعة من المستودع للعميل";
+    }
+    return "";
+  }
+
+  List<PopupMenuEntry> _popupMenuList({
+    required BuildContext context,
+    required MoneyTransaction transactionData,
+  }) {
+    List<PopupMenuEntry> result = [];
+    if (transactionData.transactionType == 1) {
+      result.add(
+        _menuItem(
+          title: "اعادة الدفعة",
+          icon: Icons.request_quote_outlined,
+          onTap: () async {
+            await BlocProvider.of<InvoicesCubit>(context).reternInvoicePayment(transactionData);
+          },
+        ),
+      );
+    }
+    return result;
+  }
+
+  PopupMenuItem<dynamic> _menuItem({
+    required String title,
+    required IconData icon,
+    required void Function()? onTap,
+    Color? iconColor,
+  }) {
+    return PopupMenuItem(
+      onTap: onTap,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Icon(icon, size: 18, color: iconColor),
+          Text(title, style: TextStyle(fontSize: 12)),
+        ],
+      ),
+    );
+  }
+}
